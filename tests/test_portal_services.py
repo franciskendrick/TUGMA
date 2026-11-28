@@ -204,7 +204,7 @@ def test_cannot_request_yourself_and_cancel_rules(db):
 def test_create_account_for_seed_profile(db):
     user = auth.create_account_for_profile(db, "student.a@tugma.demo",
                                            "demo-password", student_id=1)
-    assert user["name"] == "Student A" and user["modes"] == ["Learning"]
+    assert user["name"] == "Angelo Bautista" and user["modes"] == ["Learning"]
     assert auth.login(db, "student.a@tugma.demo", "demo-password")["student_id"] == 1
     with pytest.raises(AuthError):  # that profile already has a login
         auth.create_account_for_profile(db, "other@tugma.demo", "demo-password", student_id=1)

@@ -24,7 +24,8 @@ def db(tmp_path):
 def test_seeded_tutor_rating_aggregation(db):
     summary = db.get_tutor_rating_summary(1)
     assert summary["rated_sessions"] == 23
-    assert summary["rated_students"] == 7
+    # Tutor 1 has 23 review sessions contributed by 4 distinct students.
+    assert summary["rated_students"] == 4
     assert 4.0 <= summary["overall_rating"] <= 5.0
 
     breakdown = {row["criterion"]: row for row in db.get_tutor_rating_breakdown(1)}
@@ -49,9 +50,9 @@ def test_certificate_status_and_progress(db):
 
 def test_profile_service_shapes_and_clamps_progress(db):
     data = get_tutor_profile_data(db, 1)
-    assert data["profile"]["name"] == "Tutor A"
+    assert data["profile"]["name"] == "Aldrin Pascual"
     assert data["rating"]["rated_sessions"] == 23
-    always_on_time = next(c for c in data["certificates"] if c["certificate_code"] == "ALWAYS_ON_TIME")
+    always_on_time = next(c for c in data["certificates"] if c["certificate_code"] == "TEACH-PUNCTUAL-BRONZE")
     assert always_on_time["progress_percent"] == 60
     assert always_on_time["progress_value"] == 6
     assert get_tutor_profile_data(db, 999) is None
@@ -75,12 +76,13 @@ def test_invalid_certificate_progress_is_rejected(db):
 
 
 def test_tutor_without_reviews_returns_empty_aggregates(db):
-    summary = db.get_tutor_rating_summary(2)
+    # Tutor 3 is the seeded tutor with no reviews or certificate records.
+    summary = db.get_tutor_rating_summary(3)
     assert summary["overall_rating"] is None
     assert summary["rated_sessions"] == 0
     assert summary["rated_students"] == 0
-    assert db.get_tutor_rating_breakdown(2) == []
-    assert db.get_tutor_certificates(2) == []
+    assert db.get_tutor_rating_breakdown(3) == []
+    assert db.get_tutor_certificates(3) == []
 
 
 def test_student_profile_retrieval_includes_academic_and_account_data(db):
@@ -88,7 +90,7 @@ def test_student_profile_retrieval_includes_academic_and_account_data(db):
 
     data = get_student_profile_data(db, 1)
     assert data is not None
-    assert data["profile"]["name"] == "Student A"
+    assert data["profile"]["name"] == "Angelo Bautista"
     assert data["profile"]["course"] == "BCS"
     assert data["profile"]["bio"]
     assert data["profile"]["email"] is None  # Seed profiles need not have login accounts.
