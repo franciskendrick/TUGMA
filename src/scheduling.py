@@ -146,11 +146,10 @@ class ScheduleManager:
         free_slots = []
 
         for day in self.DAY_ORDER:
-            day_classes = [
-                item
-                for item in schedule
-                if item["day"] == day
-            ]
+            day_classes = sorted(
+                (item for item in schedule if item["day"] == day),
+                key=lambda item: (item["start_time"], item["end_time"]),
+            )
 
             current_time = day_start
 

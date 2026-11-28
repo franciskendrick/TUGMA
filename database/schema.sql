@@ -131,11 +131,6 @@ CREATE TABLE tutor_languages (
     FOREIGN KEY (tutor_id)
         REFERENCES tutors(tutor_id)
         ON DELETE CASCADE
-        ON UPDATE CASCADE,
-
-    FOREIGN KEY (subject_id)
-        REFERENCES subjects(subject_id)
-        ON DELETE SET NULL
         ON UPDATE CASCADE
 );
 

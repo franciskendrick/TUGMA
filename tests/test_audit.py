@@ -50,8 +50,8 @@ class TestCapacityMatcherEdgeCases:
         g = nx.Graph()
         matcher = CapacityMatcher(g, {})
         # Should return [] not raise
-        with pytest.raises((nx.NetworkXError, KeyError)):
-            matcher.find_matching()
+        assert matcher.find_matching() == []
+        assert matcher.get_unmatched_students() == []
 
     # -------------------------------------------------------------------
     # A-2  Tutors only (no students) → crash because sink absent
@@ -67,8 +67,8 @@ class TestCapacityMatcherEdgeCases:
         g = nx.Graph()
         g.add_node(("tutor", 1), bipartite=0)
         matcher = CapacityMatcher(g, {1: 2})
-        with pytest.raises((nx.NetworkXError, KeyError)):
-            matcher.find_matching()
+        assert matcher.find_matching() == []
+        assert matcher.get_unmatched_students() == []
 
     # -------------------------------------------------------------------
     # A-3  Students only (no tutors) → crash because source absent
@@ -84,8 +84,8 @@ class TestCapacityMatcherEdgeCases:
         g = nx.Graph()
         g.add_node(("student", 10), bipartite=1)
         matcher = CapacityMatcher(g, {})
-        with pytest.raises((nx.NetworkXError, KeyError)):
-            matcher.find_matching()
+        assert matcher.find_matching() == []
+        assert matcher.get_unmatched_students() == [10]
 
     # -------------------------------------------------------------------
     # A-4  Zero schedule overlap (no edges) – happy path, no crash
@@ -147,12 +147,8 @@ class TestCapacityMatcherEdgeCases:
         # wrong – the tutor can match no-one.
         # Document: currently no ValueError is raised for capacity=0.
         matcher = CapacityMatcher(g, {1: 0})
-        try:
-            matches = matcher.find_matching()
-            # If it doesn't raise, it must at least produce no matches
-            assert matches == [], "capacity=0 tutor must produce no matches"
-        except (nx.NetworkXError, KeyError):
-            pass  # crash variant of A-1 triggered
+        with pytest.raises(ValueError, match="positive integer"):
+            matcher.find_matching()
 
     # -------------------------------------------------------------------
     # A-7  student_demand=0 is silently coerced to 1
@@ -206,11 +202,8 @@ class TestCapacityMatcherEdgeCases:
             pytest.skip("Skipped: empty-graph crash (A-1) prevents tie-break test")
             return
 
-        # Document that tie-breaking is non-deterministic:
-        assert m1 != m2, (
-            "Tie-breaking is order-dependent: "
-            f"graph1→{m1}, graph2→{m2}"
-        )
+        # Logically identical graphs must produce the same assignment.
+        assert m1 == m2, f"Unstable tie-breaking: graph1→{m1}, graph2→{m2}"
 
     # -------------------------------------------------------------------
     # A-9  Missing capacity for a tutor in the graph → ValueError
@@ -243,7 +236,7 @@ class TestCapacityMatcherEdgeCases:
         g = nx.Graph()
         g.add_node(("tutor", 1), bipartite=0)
         matcher = CapacityMatcher(g, {1: True})
-        with pytest.raises(ValueError, match="non-negative integer"):
+        with pytest.raises(ValueError, match="positive integer"):
             matcher.find_matching()
 
     # -------------------------------------------------------------------
@@ -706,13 +699,11 @@ class TestAccountServiceValidation:
     # -------------------------------------------------------------------
     def test_remove_need_null_subject_id_silent(self):
         """
-        BUG D-6  services/account_service.py L119-122
-        remove_need() runs DELETE ... AND subject_id = None, which
-        SQLite evaluates as FALSE (NULL comparison), so nothing is
-        deleted and no error is raised.  The route returns 302 "success"
-        despite doing nothing.  No validation of subject_id before the query.
+        Regression test: remove_need() must reject a missing subject ID
+        instead of silently executing a DELETE that matches no rows.
         """
         from services.account_service import remove_need
+        from services.auth_service import AuthError
 
         conn = self._make_db()
         db = self._wrap_db(conn)
@@ -720,16 +711,17 @@ class TestAccountServiceValidation:
         conn.execute("INSERT INTO student_subjects VALUES (1,1,NULL)")
         conn.commit()
 
-        # This should raise but currently does not – documents the missing guard
-        remove_need(db, user_id=1, subject_id=None)
+        # Missing subject IDs must be rejected before executing the DELETE.
+        with pytest.raises(AuthError, match="Choose a class to remove"):
+            remove_need(db, user_id=1, subject_id=None)
 
-        # Row is still there – nothing was deleted
+        # The existing row remains untouched after the rejected request.
         still = conn.execute(
             "SELECT 1 FROM student_subjects WHERE student_id=1 AND subject_id=1"
         ).fetchone()
         assert still is not None, (
-            "BUG D-6: remove_need(subject_id=None) silently skips the row; "
-            "no AuthError raised, row not deleted"
+            "The existing subject requirement must remain unchanged "
+            "when a missing subject ID is rejected."
         )
 
 

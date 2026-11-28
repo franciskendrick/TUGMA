@@ -106,6 +106,8 @@ def set_tutor_verified(db, admin_user_id, tutor_id, verified):
 # ----------------------------------------------------- subjects (needs)
 def add_need(db, user_id, subject_id, note=""):
     user = require_role(db, user_id, "student")
+    if subject_id is None:
+        raise AuthError("Choose a valid class.")
     try:
         db.execute(
             "INSERT INTO student_subjects (student_id, subject_id, note) "
@@ -118,12 +120,16 @@ def add_need(db, user_id, subject_id, note=""):
 
 def remove_need(db, user_id, subject_id):
     user = require_role(db, user_id, "student")
+    if subject_id is None:
+        raise AuthError("Choose a class to remove.")
     db.execute("DELETE FROM student_subjects WHERE student_id = ? AND subject_id = ?",
                (user["student_id"], subject_id))
 
 
 def add_teach(db, user_id, subject_id):
     user = require_role(db, user_id, "tutor")
+    if subject_id is None:
+        raise AuthError("Choose a valid subject.")
     try:
         db.execute("INSERT INTO tutor_subjects (tutor_id, subject_id) VALUES (?, ?)",
                    (user["tutor_id"], subject_id))
@@ -133,6 +139,8 @@ def add_teach(db, user_id, subject_id):
 
 def remove_teach(db, user_id, subject_id):
     user = require_role(db, user_id, "tutor")
+    if subject_id is None:
+        raise AuthError("Choose a subject to remove.")
     db.execute("DELETE FROM tutor_subjects WHERE tutor_id = ? AND subject_id = ?",
                (user["tutor_id"], subject_id))
 
@@ -140,6 +148,8 @@ def remove_teach(db, user_id, subject_id):
 # ---------------------------------------------------- classes (student)
 def add_class(db, user_id, subject_id, day, start, end):
     user = require_role(db, user_id, "student")
+    if subject_id is None:
+        raise AuthError("Choose a valid class.")
     _check_interval(day, start, end)
     if _overlaps(db, "student_schedule", "student_id", user["student_id"],
                  day, start, end):
@@ -157,6 +167,8 @@ def add_class(db, user_id, subject_id, day, start, end):
 
 def delete_class(db, user_id, schedule_id):
     user = require_role(db, user_id, "student")
+    if schedule_id is None:
+        raise AuthError("Choose a class to remove.")
     db.execute("DELETE FROM student_schedule WHERE schedule_id = ? AND student_id = ?",
                (schedule_id, user["student_id"]))
 

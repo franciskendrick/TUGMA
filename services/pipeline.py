@@ -125,8 +125,8 @@ def short_names(people):
 
 
 @lru_cache(maxsize=8)
-def run_pipeline(db_mtime, capacity_mode, uniform_capacity, multi_subject=False):
-    """Run the full pipeline. `db_mtime` only invalidates the cache."""
+def run_pipeline(db_signature, capacity_mode, uniform_capacity, multi_subject=False):
+    """Run the full pipeline. `db_signature` invalidates cached DB results."""
     svc = Services()
 
     try:

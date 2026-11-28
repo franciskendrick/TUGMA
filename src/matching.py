@@ -30,6 +30,10 @@ class CapacityMatcher:
             if data.get("bipartite") == 1
         ]
 
+        # Canonical ordering makes equal-cardinality solutions reproducible,
+        # independent of the order in which nodes/edges were inserted.
+        tutor_nodes.sort(key=lambda node: str(node[1]))
+        student_nodes.sort(key=lambda node: str(node[1]))
         tutor_ids = {node[1] for node in tutor_nodes}
         student_ids = {node[1] for node in student_nodes}
 
@@ -45,12 +49,19 @@ class CapacityMatcher:
             if (
                 not isinstance(capacity, int)
                 or isinstance(capacity, bool)
-                or capacity < 0
+                or capacity < 1
             ):
                 raise ValueError(
                     f"Capacity for tutor {tutor_id} "
-                    "must be a non-negative integer."
+                    "must be a positive integer."
                 )
+
+        # Empty partitions cannot carry flow. Return a valid empty result
+        # instead of asking NetworkX to solve a network missing source/sink.
+        if not tutor_nodes or not student_nodes:
+            self.unmatched_students = sorted(student_ids, key=str)
+            self.remaining_capacity = dict(self.tutor_capacities)
+            return []
 
         source = ("source",)
         sink = ("sink",)
@@ -66,7 +77,10 @@ class CapacityMatcher:
             )
 
         # Tutor -> Student: one unit for each compatible pair.
-        for tutor_node, student_node in self.graph.edges():
+        for tutor_node, student_node in sorted(
+            self.graph.edges(),
+            key=lambda edge: (str(edge[0][1]), str(edge[1][1])),
+        ):
             if tutor_node[0] == "student":
                 tutor_node, student_node = student_node, tutor_node
 
@@ -97,7 +111,9 @@ class CapacityMatcher:
 
         # Store the assignments represented by positive flow.
         for tutor_node in tutor_nodes:
-            for student_node in self.graph.neighbors(tutor_node):
+            for student_node in sorted(
+                self.graph.neighbors(tutor_node), key=lambda node: str(node[1])
+            ):
                 if flow[tutor_node].get(student_node, 0) == 1:
                     self.assign(tutor_node[1], student_node[1])
 
@@ -106,12 +122,12 @@ class CapacityMatcher:
             student_id for _, student_id in self.assignments
         }
 
-        self.unmatched_students = [
-            student_id for student_id in student_ids
-            if student_id not in assigned_students
-        ]
-
-        self.unmatched_students.sort()
+        self.unmatched_students = sorted(
+            (student_id for student_id in student_ids
+             if student_id not in assigned_students),
+            key=str,
+        )
+        self.assignments.sort(key=lambda pair: (str(pair[1]), str(pair[0])))
         self.remaining_capacity = self.get_remaining_capacity()
 
         return self.get_matches()

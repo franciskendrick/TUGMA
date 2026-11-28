@@ -149,8 +149,12 @@ def get_pipeline_data():
     cap_mode = session.get("cap_mode", "stored")
     cap_uniform = int(session.get("cap_uniform", 1))
     multi_subject = get_multi_subject_mode()
-    mtime = DB_PATH.stat().st_mtime_ns if DB_PATH.exists() else 0
-    return run_pipeline(mtime, cap_mode, cap_uniform, multi_subject=multi_subject)
+    if DB_PATH.exists():
+        stat = DB_PATH.stat()
+        db_signature = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    else:
+        db_signature = (0, 0, 0)
+    return run_pipeline(db_signature, cap_mode, cap_uniform, multi_subject=multi_subject)
 
 
 @app.context_processor
@@ -595,8 +599,11 @@ def add_need_route():
 def delete_need_route():
     user = current_user()
     subject_id = request.form.get("subject_id", type=int)
-    remove_need(get_db(), user["user_id"], subject_id)
-    flash("Class removed.", "success")
+    try:
+        remove_need(get_db(), user["user_id"], subject_id)
+        flash("Class removed.", "success")
+    except AuthError as err:
+        flash(str(err), "error")
     return redirect(url_for("classes_page"))
 
 
@@ -618,8 +625,11 @@ def add_teach_route():
 def delete_teach_route():
     user = current_user()
     subject_id = request.form.get("subject_id", type=int)
-    remove_teach(get_db(), user["user_id"], subject_id)
-    flash("Subject removed.", "success")
+    try:
+        remove_teach(get_db(), user["user_id"], subject_id)
+        flash("Subject removed.", "success")
+    except AuthError as err:
+        flash(str(err), "error")
     return redirect(url_for("classes_page"))
 
 
@@ -791,8 +801,11 @@ def add_class_route():
 def delete_class_route():
     user = current_user()
     schedule_id = request.form.get("schedule_id", type=int)
-    delete_class(get_db(), user["user_id"], schedule_id)
-    flash("Class removed from calendar.", "success")
+    try:
+        delete_class(get_db(), user["user_id"], schedule_id)
+        flash("Class removed from calendar.", "success")
+    except AuthError as err:
+        flash(str(err), "error")
     return redirect(url_for("calendar_page"))
 
 
@@ -851,7 +864,10 @@ def request_session_route():
     slot_value = request.form.get("slot", "")  # "YYYY-MM-DD|HH:MM|HH:MM"
     note = request.form.get("note", "")
     try:
-        session_date, start, end = slot_value.split("|")
+        slot_parts = slot_value.split("|")
+        if len(slot_parts) != 3 or not all(part.strip() for part in slot_parts):
+            raise AuthError("Please select a valid session time.")
+        session_date, start, end = (part.strip() for part in slot_parts)
         request_session(
             get_db(), user["user_id"], tutor_id, subject_id,
             session_date, start, end, note
